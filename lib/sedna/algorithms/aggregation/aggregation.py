@@ -140,7 +140,9 @@ class FedAvgV2(BaseAggregation, abc.ABC):
         pass
 
 
-def quantize_weights(weights: List, nbits: int = 8, block_size: int = 64) -> List[dict]:
+def quantize_weights(
+    weights: List, nbits: int = 8, block_size: int = 64
+) -> List[dict]:
     """Quantize model weights using block-wise symmetric quantization.
 
     Supports INT8 and packed INT4 with block scale factors.
@@ -183,7 +185,9 @@ def quantize_weights(weights: List, nbits: int = 8, block_size: int = 64) -> Lis
         scales = np.max(np.abs(blocks), axis=1) / max_val
         scales[scales == 0] = 1.0
 
-        q = np.clip(np.round(blocks / scales[:, None]), -max_val, max_val).astype(np.int8)
+        q = np.clip(
+            np.round(blocks / scales[:, None]), -max_val, max_val
+        ).astype(np.int8)
 
         if nbits == 4:
             q_flat = q.flatten()
@@ -253,10 +257,10 @@ def dequantize_weights(quantized_layers: List[dict]) -> List:
 
 @ClassFactory.register(ClassType.FL_AGG)
 class QuantizedFedAvg(BaseAggregation, abc.ABC):
-    """Federated averaging algorithm supporting quantized updates from edge clients.
+    """Federated averaging supporting quantized updates from edge clients.
 
-    Edge clients can send quantized model updates (INT4 or INT8) to reduce uplink
-    transmission bandwidth. QuantizedFedAvg transparently reconstructs the float
+    Edge clients can send quantized model updates (INT4 or INT8) to reduce
+    uplink bandwidth. QuantizedFedAvg transparently reconstructs float
     weights before computing sample-weighted aggregation.
     """
 
@@ -271,7 +275,7 @@ class QuantizedFedAvg(BaseAggregation, abc.ABC):
         }
 
     def aggregate(self, clients: List[AggClient]):
-        """Calculate weighted average across clients, handling quantized or float weights.
+        """Calculate weighted average for quantized or float client weights.
 
         Parameters
         ----------
@@ -293,20 +297,28 @@ class QuantizedFedAvg(BaseAggregation, abc.ABC):
         unpacked_client_weights = []
         for c in clients:
             weights = c.weights
-            if weights and isinstance(weights[0], dict) and "data" in weights[0]:
+            if (
+                weights
+                and isinstance(weights[0], dict)
+                and "data" in weights[0]
+            ):
                 unpacked = dequantize_weights(weights)
             else:
                 unpacked = weights
             unpacked_client_weights.append(unpacked)
 
         first_weights = unpacked_client_weights[0]
-        accumulators = [np.zeros(np.array(layer).shape, dtype=np.float32) for layer in first_weights]
+        accumulators = [
+            np.zeros(np.array(layer).shape, dtype=np.float32)
+            for layer in first_weights
+        ]
 
         for c_idx, c in enumerate(clients):
             sample_ratio = c.num_samples / self.total_size
             weights = unpacked_client_weights[c_idx]
             for inx, layer in enumerate(weights):
-                accumulators[inx] += np.asarray(layer, dtype=np.float32) * sample_ratio
+                layer_arr = np.asarray(layer, dtype=np.float32)
+                accumulators[inx] += layer_arr * sample_ratio
 
         updates = [acc.tolist() for acc in accumulators]
         self.weights = deepcopy(updates)

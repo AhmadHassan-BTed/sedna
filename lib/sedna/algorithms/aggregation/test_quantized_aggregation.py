@@ -1,3 +1,17 @@
+# Copyright 2026 The KubeEdge Authors.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 """Unit tests for block-wise quantized aggregation in Sedna."""
 
 import unittest
@@ -34,7 +48,8 @@ class TestQuantizedAggregation(unittest.TestCase):
 
         orig_flat = self.layer1.flatten()
         recon_flat = recon_arr.flatten()
-        cosine_sim = np.dot(orig_flat, recon_flat) / (np.linalg.norm(orig_flat) * np.linalg.norm(recon_flat))
+        denom = np.linalg.norm(orig_flat) * np.linalg.norm(recon_flat)
+        cosine_sim = np.dot(orig_flat, recon_flat) / denom
         self.assertGreater(cosine_sim, 0.99)
 
     def test_quantize_dequantize_int4(self):
@@ -50,7 +65,8 @@ class TestQuantizedAggregation(unittest.TestCase):
 
         orig_flat = self.layer1.flatten()
         recon_flat = recon_arr.flatten()
-        cosine_sim = np.dot(orig_flat, recon_flat) / (np.linalg.norm(orig_flat) * np.linalg.norm(recon_flat))
+        denom = np.linalg.norm(orig_flat) * np.linalg.norm(recon_flat)
+        cosine_sim = np.dot(orig_flat, recon_flat) / denom
         self.assertGreater(cosine_sim, 0.95)
 
     def test_quantized_fedavg_unquantized_clients(self):
@@ -70,17 +86,25 @@ class TestQuantizedAggregation(unittest.TestCase):
         qfedavg = QuantizedFedAvg()
         res_qfedavg = qfedavg.aggregate([c1, c2])
 
-        np.testing.assert_allclose(res_fedavg[0], res_qfedavg[0], rtol=1e-5, atol=1e-5)
-        np.testing.assert_allclose(res_fedavg[1], res_qfedavg[1], rtol=1e-5, atol=1e-5)
+        np.testing.assert_allclose(
+            res_fedavg[0], res_qfedavg[0], rtol=1e-5, atol=1e-5
+        )
+        np.testing.assert_allclose(
+            res_fedavg[1], res_qfedavg[1], rtol=1e-5, atol=1e-5
+        )
 
     def test_quantized_fedavg_quantized_clients(self):
         c1 = AggClient()
         c1.num_samples = 100
-        c1.weights = quantize_weights([self.layer1, self.layer2], nbits=4, block_size=64)
+        c1.weights = quantize_weights(
+            [self.layer1, self.layer2], nbits=4, block_size=64
+        )
 
         c2 = AggClient()
         c2.num_samples = 100
-        c2.weights = quantize_weights([self.layer1 * 2, self.layer2 * 2], nbits=4, block_size=64)
+        c2.weights = quantize_weights(
+            [self.layer1 * 2, self.layer2 * 2], nbits=4, block_size=64
+        )
 
         qfedavg = QuantizedFedAvg(nbits=4, block_size=64)
         aggregated = qfedavg.aggregate([c1, c2])
@@ -89,7 +113,8 @@ class TestQuantizedAggregation(unittest.TestCase):
         agg_arr = np.array(aggregated[0], dtype=np.float32)
         orig_flat = expected_layer1.flatten()
         agg_flat = agg_arr.flatten()
-        cosine_sim = np.dot(orig_flat, agg_flat) / (np.linalg.norm(orig_flat) * np.linalg.norm(agg_flat))
+        denom = np.linalg.norm(orig_flat) * np.linalg.norm(agg_flat)
+        cosine_sim = np.dot(orig_flat, agg_flat) / denom
         self.assertGreater(cosine_sim, 0.95)
 
     def test_invalid_nbits(self):
